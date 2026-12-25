@@ -2,6 +2,10 @@
 
 A personal AI agent you text, running **any local model you choose**, including abliterated ones. It acts in its own Linux sandbox on your computer. No paid model API and no cloud account.
 
+[![Texting the agent from Telegram](docs/media/demo-telegram.gif)](docs/media/demo-telegram.mp4)
+
+[Watch the setup (35 seconds)](docs/media/setup.mp4)
+
 ## Let your AI agent set it up
 
 If you use a coding agent on your computer, paste this to it:
