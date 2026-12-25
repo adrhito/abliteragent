@@ -402,7 +402,7 @@ export async function runSetup(argv = [], io) {
     'You are done!',
     '',
     `Dashboard:   http://127.0.0.1:${port}`,
-    'Login token: run  npm run vm:token',
+    'Open it:     run  npm run vm:dashboard',
     'Live view:   open the Live view card on the dashboard to watch it work',
     'Chat window: npm run window     Commands: send /help to the bot',
     'Site logins: npm run vm:secret -- set <name>  (it never sees the password)',

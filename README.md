@@ -41,7 +41,7 @@ Stuck? `npm run vm:check` says what is ready and what to do next.
 2. Give the token to the wizard, or run `npm run vm:telegram` any time.
 3. Send your bot the six-digit code it shows you. That pairs your phone, and nobody else gets answers.
 
-It only answers while your computer is on and Docker is running. You can also chat in the dashboard at http://127.0.0.1:3210 (`npm run vm:token` prints the login token).
+It only answers while your computer is on and Docker is running. You can also chat in the dashboard at http://127.0.0.1:3210 (run `npm run vm:dashboard` in the abliteragent folder to open it already signed in, or `npm run vm:token` to print the login token and paste it).
 
 Other ways to text it: iMessage through a Mac ([docs/IMESSAGE.md](docs/IMESSAGE.md)), or SMS through [Telnyx](docs/TELNYX.md), Twilio or an [Android phone](docs/SMS_ANDROID.md). SMS through a provider costs money ([docs/sms-costs.md](docs/sms-costs.md)).
 

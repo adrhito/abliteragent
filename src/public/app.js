@@ -1266,5 +1266,14 @@
   });
   syncEmpty();
 
-  if (token) { setConn('warn', 'Connecting…'); refresh(); } else showAuth('');
+  // "npm run vm:dashboard" opens /#code=...: take it out of the address bar, then trade it for the token.
+  const code = new URLSearchParams(location.hash.slice(1)).get('code');
+  const begin = (msg) => { if (token) { setConn('warn', 'Connecting…'); refresh(); } else showAuth(msg || ''); };
+  if (code) {
+    history.replaceState(null, '', location.pathname);
+    fetch('/api/login-code/redeem', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('expired'))))
+      .then((d) => { token = d.token; sessionStorage.setItem(KEY, token); begin(); })
+      .catch(() => begin('That sign-in link has expired. Run npm run vm:dashboard again.'));
+  } else begin();
 })();

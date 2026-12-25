@@ -14,6 +14,7 @@ import { createOrders } from './orders.js';
 import { createSmsGate } from './smsgate/index.js';
 import { createTelnyx } from './telnyx/index.js';
 import { viewKey } from './view-key.js';
+import { createLoginCodes } from './login-codes.js';
 import { createSmsTunnel } from './smstunnel.js';
 import { createModels, createVault } from './models.js';
 import { createFeatures } from './features.js';
@@ -145,6 +146,7 @@ export async function createApplication({ config, store, agent, tools, sms, goog
     await store.appendMessage(reminder.conversationId ?? 'console', { role: 'assistant', content: `Reminder: ${reminder.text}` });
   }
   const authLimiter = createAuthLimiter();
+  const loginCodes = createLoginCodes();
   async function modelStatus() {
     try {
       const result = await fetchImpl(`${config.modelBaseUrl.replace(/\/$/, '')}/models`, {
@@ -179,6 +181,13 @@ export async function createApplication({ config, store, agent, tools, sms, goog
       if (url.pathname.startsWith('/api/')) {
         const peer = req.socket?.remoteAddress ?? '';
         if (authLimiter.locked(peer)) return send(res, 429, { error: 'Too many failed attempts. Wait a minute.' });
+        // Trading a one-time code for the token is the only call made without it. Same-origin only.
+        if (req.method === 'POST' && url.pathname === '/api/login-code/redeem') {
+          if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, { error: 'Origin rejected' });
+          let code; try { code = JSON.parse(await readBody(req, 1024))?.code; } catch { return send(res, 400, { error: 'Invalid request' }); }
+          if (!loginCodes.redeem(code)) { authLimiter.fail(peer); return send(res, 401, { error: 'Sign-in link expired or already used' }); }
+          return send(res, 200, { token: config.adminToken });
+        }
         // The conversation window holds a read-only key that opens this one route and nothing else.
         const conversationRead = req.method === 'GET' && url.pathname === '/api/conversation';
         if (!authorized(req, config.adminToken) && !(conversationRead && authorized(req, viewKey(config.adminToken)))) {
@@ -199,6 +208,7 @@ export async function createApplication({ config, store, agent, tools, sms, goog
             .slice(-60).map(({ role, content }) => ({ role, content: content.slice(0, 4000) }));
           return send(res, 200, { messages });
         }
+        if (req.method === 'POST' && url.pathname === '/api/login-code') return send(res, 200, { code: loginCodes.issue() });
         if (req.method === 'GET' && url.pathname === '/api/status') {
           const date = new Date().toISOString().slice(0, 10);
           const model = await modelStatus();

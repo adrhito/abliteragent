@@ -196,7 +196,7 @@ export const commands = {
     if (r.status !== 0) throw new Error(`docker compose failed to start the agent${gpu ? GPU_HINT : ''}`);
     const port = process.env.DASHBOARD_PORT || env.get('DASHBOARD_PORT') || '3210';
     if (!(await waitHealthy(port))) throw new Error(`The agent did not become healthy. Run: npm run vm:logs`);
-    console.log(`\nReady. Dashboard: http://127.0.0.1:${port}\nAdmin token: run "npm run vm:token" (never printed here).`);
+    console.log(`\nReady. Dashboard: http://127.0.0.1:${port}\nTo open it signed in: npm run vm:dashboard`);
   },
   down() { const d = dockerReady(); if (!d.ok) throw new Error(d.why); run('docker', [...composeArgs(currentGpu(d)), 'down']); },
   status() {
@@ -205,6 +205,24 @@ export const commands = {
   },
   logs(argv) { const d = dockerReady(); if (!d.ok) throw new Error(d.why); run('docker', [...composeArgs(currentGpu(d)), 'logs', '--tail', '100', ...argv]); },
   token() { const t = parseEnv(loadEnv()).get('ADMIN_TOKEN'); if (!t) throw new Error('No token yet; run npm run vm:up'); console.log(t); },
+  /** Open the dashboard already signed in, with a one-time code so the token never reaches the address bar. */
+  async dashboard() {
+    const env = parseEnv(loadEnv()); const token = env.get('ADMIN_TOKEN');
+    if (!token) throw new Error('No token yet; run npm run vm:up');
+    const base = `http://127.0.0.1:${env.get('DASHBOARD_PORT') || '3210'}`;
+    let code;
+    try {
+      const r = await hooks.fetch(`${base}/api/login-code`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+      if (r.ok) code = (await r.json()).code;
+    } catch { /* not running */ }
+    if (!/^[0-9a-f]{64}$/.test(code ?? '')) throw new Error('The agent did not answer. Start it with npm run vm:up, then try again.');
+    const url = `${base}/#code=${code}`;
+    const [cmd, args] = hooks.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : [hooks.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+    const child = hooks.spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    child.on?.('error', () => console.error(`Could not open a browser. Open ${base} and use npm run vm:token.`));
+    child.unref();
+    console.log('Opening the dashboard. The sign-in link works once and expires in a minute.');
+  },
   /** Open a small window on this computer that shows the conversation as it happens. */
   window() {
     const env = parseEnv(loadEnv()); const token = env.get('ADMIN_TOKEN');

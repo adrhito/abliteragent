@@ -6,6 +6,7 @@ Everything the agent does happens inside a private Linux sandbox on your own com
 git clone <this repo> && cd abliteragent
 npm install            # only for the launcher scripts
 npm run vm:up          # builds the sandbox, downloads the default model, starts everything
+npm run vm:dashboard   # opens the dashboard already signed in
 npm run vm:token       # prints the dashboard login token
 ```
 Open http://127.0.0.1:3210 and paste the token.

@@ -21,6 +21,7 @@
     "vm:down": "node scripts/vm.js down",
     "vm:status": "node scripts/vm.js status",
     "vm:logs": "node scripts/vm.js logs",
+    "vm:dashboard": "node scripts/vm.js dashboard",
     "vm:token": "node scripts/vm.js token",
     "vm:models": "node scripts/vm.js models",
     "vm:model": "node scripts/vm.js model",
