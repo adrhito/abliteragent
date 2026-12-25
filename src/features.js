@@ -15,8 +15,8 @@ import { createFiles } from './files.js';
 import { createGoogleCalendar } from './connectors/google-calendar.js';
 import { parseLoginIntent } from './login-intent.js';
 import { looksSecret } from './stated-facts.js';
-import { parseLookup, answerLookup } from './lookup.js';
-import { parseClockQuestion, answerClock, parseCalendarQuestion, answerCalendar, parseFreeTime, answerFreeTime, parseHelpQuestion, answerHelp } from './quick-answers.js';
+import { parseLookup, answerLookup, resolveQuery } from './lookup.js';
+import { parseClockQuestion, answerClock, parseCalendarQuestion, answerCalendar, parseFreeTime, answerFreeTime, parseHelpQuestion, answerHelp, parseScreenRequest } from './quick-answers.js';
 import { createModelSwitch, parseModelCommand } from './model-switch.js';
 import { createMailComposer } from './mail-send-intent.js';
 
@@ -263,10 +263,17 @@ export async function createFeatures({ config, store, fetchImpl = fetch, googleA
       return { handled: true, reply: 'Got it, I will remember that.', deleteInbound: false };
     };
     refs.mailSendIntent = mailSendIntent;
+    const screenIntent = async text => {
+      if (!parseScreenRequest(text) || !refs.sendScreen) return null;
+      const problem = await refs.sendScreen();
+      return { handled: true, reply: problem || 'That is my screen. If it is black, nothing is open right now.', deleteInbound: false };
+    };
+    let lastSearch = '';
     // Lookups answer in the background: "Looking." first, then what the page actually says.
     const lookupIntent = async text => {
       const request = parseLookup(text);
       if (!request || !tools?.execute) return null;
+      if (request.kind === 'search') { request.query = resolveQuery(request.query, lastSearch); lastSearch = request.query; }
       const zone = config.timezone || 'UTC';
       const conversationId = `telegram:${config.telegramOwnerIds?.[0] ?? 'owner'}`;
       const place = String(await Promise.resolve(store.getMemory?.('my_city')).catch(() => '') || '');
@@ -313,7 +320,7 @@ export async function createFeatures({ config, store, fetchImpl = fetch, googleA
       try { return await answerLookup(request, { tools, classify, conversationId, place, today: new Intl.DateTimeFormat('en-US', { timeZone: config.timezone || 'UTC', dateStyle: 'full' }).format(new Date()) }); }
       catch (e) { return `I tried to look that up and could not: ${String(e?.message ?? e).slice(0, 120)}.`; }
     };
-    telegram?.setInterceptor?.(async args => (credChat.active(String(args?.chatId ?? 'owner')) ? null : (await approvalIntent(args?.text)) ?? (await fileIntent(args?.text)) ?? (await quickIntent(args?.text)) ?? (await modelIntent(args?.text)) ?? (await mailSendIntent(args?.text)) ?? (await rememberIntent(args?.text)) ?? (await mailIntent(args?.text)) ?? (await lookupIntent(args?.text)) ?? (await loginIntent(args?.text, String(args?.chatId ?? 'owner')))) ?? credChat.intercept({ ...args, chatId: String(args?.chatId ?? 'owner') }), chatId => credChat.active(String(chatId ?? 'owner')));
+    telegram?.setInterceptor?.(async args => (credChat.active(String(args?.chatId ?? 'owner')) ? null : (await approvalIntent(args?.text)) ?? (await fileIntent(args?.text)) ?? (await quickIntent(args?.text)) ?? (await screenIntent(args?.text)) ?? (await modelIntent(args?.text)) ?? (await mailSendIntent(args?.text)) ?? (await rememberIntent(args?.text)) ?? (await mailIntent(args?.text)) ?? (await lookupIntent(args?.text)) ?? (await loginIntent(args?.text, String(args?.chatId ?? 'owner')))) ?? credChat.intercept({ ...args, chatId: String(args?.chatId ?? 'owner') }), chatId => credChat.active(String(chatId ?? 'owner')));
     telegram?.setMediaHandler?.(async ({ kind, data, mime, filename, caption }) => {
       if ((kind === 'voice' || kind === 'audio') && voice.configured) {
         const { text } = await voice.transcribe({ data, mime, filename });
@@ -337,12 +344,14 @@ export async function createFeatures({ config, store, fetchImpl = fetch, googleA
       if (/^(stop|off|end)$/i.test(String(args || '').trim())) return (await liveFeed.stop()) ? '' : 'The live view is not running.';
       return liveFeed.start();
     });
-    telegram?.registerCommand?.('screen', async () => {
+    const sendScreen = async () => {
       if (!liveview || !telegram.sendPhotoToOwner) return 'Live view is not available.';
       const shot = await liveview.screen();
       if (!shot) return 'The sandbox desktop is not reachable right now.';
       return (await telegram.sendPhotoToOwner({ data: shot.data, filename: 'screen.png', caption: 'The sandbox desktop right now.' })) ? '' : 'I could not send the screenshot.';
-    });
+    };
+    refs.sendScreen = sendScreen;
+    telegram?.registerCommand?.('screen', sendScreen);
     telegram?.registerCommand?.('status', async () => {
       const p = proactive?.status?.() ?? {}; const g = goals?.status?.() ?? {};
       const gs = googleAuth?.status?.() ?? {};

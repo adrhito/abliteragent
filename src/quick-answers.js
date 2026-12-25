@@ -87,6 +87,13 @@ export async function answerFreeTime({ day, what }, { calendar, now = Date.now()
 }
 
 // "what can you do": a small model invents abilities here, so the answer lists only what this install really has.
+// "show me your screen" asks for a screenshot; a small model tends to say it has no screen.
+export function parseScreenRequest(text) {
+  const t = String(text ?? '').trim().toLowerCase().replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|ok|okay|yo|so)[,\s]+)?(?:(?:can|could|will|would) (?:you|u) |please |pls )?/, '').replace(/ (?:please|pls|right now|now)$/, '');
+  return /^(?:(?:show|send)(?: me)?|take|grab|get|let me see)(?: a)?(?: (?:screenshot|picture|pic|photo) of)? (?:your|the sandbox(?:'s)?) (?:screen|desktop|browser)$/.test(t)
+    || /^(?:what(?:'s| is) on your screen|screenshot (?:your|the) screen|(?:take|send me) a screenshot)$/.test(t);
+}
+
 export function parseHelpQuestion(text) {
   const t = String(text ?? '').trim().replace(LEAD, '').replace(/[?.!\s]+$/, '');
   return /^(?:what (?:can|do) you do(?: for me)?|what are you able to do|what can i (?:ask|tell) you(?: to do)?|how can you help(?: me)?)$/i.test(t);

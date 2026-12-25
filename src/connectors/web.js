@@ -290,6 +290,23 @@ export function redactText(text) {
   return out.replace(/[A-Za-z0-9_+\/=-]{40,512}/g, maskGeneric);
 }
 
+// The result links of a search page, which the plain text loses. DuckDuckGo wraps each in a redirect.
+export function searchResults(html, limit = 8) {
+  const out = [];
+  for (const [, attrs, inner] of String(html).matchAll(/<a\s([^<>]{0,2000})>([\s\S]{0,500}?)<\/a>/g)) {
+    if (!/class=['"]result-link['"]/.test(attrs)) continue;
+    const href = /href=['"]([^'"]{1,2000})['"]/.exec(attrs)?.[1]?.replace(/&amp;/g, '&');
+    if (!href) continue;
+    let url;
+    try { url = new URL(href, 'https://duckduckgo.com'); if (url.pathname === '/l/') url = new URL(url.searchParams.get('uddg')); } catch { continue; }
+    // Ads stay on duckduckgo.com.
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || /(^|\.)duckduckgo\.com$/.test(url.hostname)) continue;
+    out.push({ title: htmlToText(inner).replace(/\s+/g, ' ').trim().slice(0, 140), url: url.href });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export async function fetchPublicText(input, { resolver = lookup, request = requestPinned, maxBytes = 1048576, maxChars = 16000, timeoutMs = 15000, redact } = {}) {
   const scrub = text => { const clean = redactText(text); return typeof redact === 'function' ? String(redact(clean)) : clean; };
   let url = new URL(input);
@@ -307,9 +324,11 @@ export async function fetchPublicText(input, { resolver = lookup, request = requ
     const encoding = String(response.headers['content-encoding'] || '').trim().toLowerCase();
     if (encoding && encoding !== 'identity') throw new Error('Unsupported web content encoding');
     // Redact, then neutralise anything that still looks like markup, then cap, so a cut never leaves half a secret or a live tag.
-    const text = scrub(htmlToText(decodeBody(response.body, contentType))).replace(/<(?=[A-Za-z\/!?])/g, '&lt;').replace(/\s+/g, ' ').trim();
+    const body = decodeBody(response.body, contentType);
+    const text = scrub(htmlToText(body)).replace(/<(?=[A-Za-z\/!?])/g, '&lt;').replace(/\s+/g, ' ').trim();
     let content = text.slice(0, maxChars);
     if (/[\ud800-\udbff]$/.test(content)) content = content.slice(0, -1);
-    return { url: scrub(redactUrl(url)), source: url.hostname, content, truncated: text.length > maxChars, untrusted: true };
+    const results = url.hostname === 'lite.duckduckgo.com' ? searchResults(body).map(r => ({ title: scrub(r.title), url: scrub(redactUrl(new URL(r.url))) })) : [];
+    return { url: scrub(redactUrl(url)), source: url.hostname, content, truncated: text.length > maxChars, untrusted: true, ...(results.length ? { results } : {}) };
   }
 }
