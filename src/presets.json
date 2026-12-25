@@ -1,0 +1,14 @@
+{
+  "default": "fast",
+  "presets": {
+    "tiny":   { "tag": "huihui_ai/qwen3-abliterated:1.7b", "gb": 1.1, "note": "Fastest. Weak at multi-step tool use." },
+    "fast":   { "tag": "huihui_ai/qwen3-abliterated:4b-instruct-2507-q4_K_M", "gb": 2.5, "note": "Recommended. Qwen3 4B Instruct, starts replying immediately." },
+    "smart":  { "tag": "huihui_ai/qwen3-abliterated:8b", "gb": 5.0, "note": "Better with tools, noticeably slower. Fits an 8 GB GPU." },
+    "llama":  { "tag": "huihui_ai/llama3.2-abliterate:3b", "gb": 2.2, "note": "A different model family, small and quick." },
+    "vision": { "tag": "huihui_ai/qwen3-vl-abliterated:4b", "gb": 3.3, "note": "Reads screenshots for desktop control (set GUI_MODEL to this tag)." },
+    "standard":       { "tag": "qwen3:4b-instruct-2507-q4_K_M", "gb": 2.5, "note": "Standard (not abliterated) Qwen3 4B Instruct." },
+    "standard-8b":    { "tag": "qwen3:8b", "gb": 5.2, "note": "Standard Qwen3 8B. Better with tools, slower." },
+    "standard-llama": { "tag": "llama3.2:3b", "gb": 2.0, "note": "Standard Llama 3.2 3B. Small and quick." }
+  },
+  "custom": "Any Ollama tag, Hugging Face GGUF (hf.co/user/repo:Q4_K_M) or local .gguf file works: npm run vm:add -- <it>"
+}

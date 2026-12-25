@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Abliteragent operations</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="brand">
+    <h1>Abliteragent</h1>
+    <span id="app-name" class="sub"></span>
+    <span class="sub">Local operations console</span>
+  </div>
+  <div class="top-right">
+    <span id="conn-pill" class="pill pill-off" role="status"><span class="dot" aria-hidden="true"></span><span id="conn-text">Not connected</span></span>
+    <button type="button" id="refresh-btn" class="btn" disabled>Refresh</button>
+    <button type="button" id="signout-btn" class="btn btn-ghost" hidden>Forget token</button>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <section id="auth-panel" class="card auth" aria-labelledby="auth-h">
+    <h2 id="auth-h">Admin token</h2>
+    <p class="muted">Enter the <code>ADMIN_TOKEN</code> from the server's <code>.env</code>. It is kept in this tab's session storage only, sent as a Bearer header, and never placed in a URL.</p>
+    <form id="auth-form" autocomplete="off">
+      <label for="token-input">Token</label>
+      <div class="row">
+        <input id="token-input" type="password" autocomplete="off" spellcheck="false" required aria-describedby="auth-msg">
+        <button type="submit" class="btn btn-primary">Connect</button>
+      </div>
+      <p id="auth-msg" class="msg" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="dash" hidden data-tab="chat">
+    <section id="appr-banner" class="appr-banner" role="alert" aria-label="Approvals waiting" hidden></section>
+    <div id="stuck" class="stuck" role="alert" hidden></div>
+    <ul id="warnings" class="warnings" aria-label="Server warnings" hidden></ul>
+
+    <section id="start-card" class="card start" aria-labelledby="start-h">
+      <div class="start-top">
+        <h2 id="start-h">Get started</h2>
+        <span id="start-sub" class="fine"></span>
+        <p id="start-sum" class="start-sum" hidden></p>
+        <button type="button" id="start-toggle" class="btn" aria-expanded="true" aria-controls="start-steps" hidden>Collapse</button>
+      </div>
+      <ol id="start-steps" class="steps"></ol>
+      <p id="start-live" class="sr" role="status" aria-live="polite"></p>
+    </section>
+
+    <div class="app">
+      <section id="chat-pane" class="card chat" data-pane="chat" aria-labelledby="chat-h">
+        <div class="chat-head">
+          <h2 id="chat-h">Chat</h2>
+          <span class="fine">Runs the real model and tools. No text message is sent.</span>
+        </div>
+        <div id="transcript" class="transcript" role="log" aria-live="polite" aria-label="Conversation" tabindex="0">
+          <p id="chat-empty" class="chat-empty">Ask the assistant to do something. It can browse, run code, set reminders and more.</p>
+        </div>
+        <div id="chat-chips" class="chips" role="group" aria-label="Example prompts"></div>
+        <form id="chat-form" class="composer">
+          <label for="chat-input" class="sr">Message</label>
+          <textarea id="chat-input" rows="1" maxlength="4000" placeholder="Message the assistant" required aria-describedby="chat-hint"></textarea>
+          <button type="submit" id="chat-send" class="btn btn-primary">Send</button>
+          <span id="chat-hint" class="sr">Enter sends. Shift plus Enter adds a new line.</span>
+        </form>
+      </section>
+      <div class="side">
+      <section id="live-card" class="card" data-pane="live" aria-labelledby="live-h">
+        <div class="live-top">
+          <h2 id="live-h">Live view</h2>
+          <span id="live-age" class="fine" role="status"></span>
+          <div class="live-actions">
+            <button type="button" id="live-pause" class="btn" aria-pressed="false">Pause</button>
+            <button type="button" id="live-full" class="btn">Fullscreen</button>
+          </div>
+        </div>
+        <div id="live-frame" class="live-frame">
+          <img id="live-img" alt="Current screen of the sandbox desktop" hidden>
+          <p id="live-msg" class="live-msg" role="status">Waiting for the first frame…</p>
+          <p id="live-idle" class="live-idle" hidden>Sandbox is idle. It will show here when the assistant opens a browser or app.</p>
+        </div>
+        <p class="fine">A picture of the sandbox machine, refreshed every 1.5 seconds while this tab is visible. It is the sandbox, not your own desktop.</p>
+        <details id="page-card" class="page-card" open>
+          <summary>What it is reading <span id="page-url" class="fine"></span></summary>
+          <pre id="page-text" class="page-text" tabindex="0" aria-label="Text of the page the assistant has open">Nothing open yet.</pre>
+        </details>
+      </section>
+
+      <section id="appr-card" class="card appr-card" data-pane="live" aria-labelledby="appr-h" hidden>
+        <h2 id="appr-h">Approvals <span id="appr-count" class="count" hidden></span></h2>
+        <ul id="appr-list" class="plist" aria-label="Pending approvals"></ul>
+        <p id="appr-empty" class="muted">Nothing is waiting for your approval.</p>
+        <div class="appr-mode">
+          <label for="appr-mode">Approval mode</label>
+          <div class="row">
+            <select id="appr-mode">
+              <option value="minimal">Only messages, emails, posts, uploads, purchases (recommended)</option>
+              <option value="sensitive">All sensitive actions (logins, deletes, shell, calendar)</option>
+              <option value="all">Every state-changing action</option>
+              <option value="none">Unrestricted (never ask)</option>
+            </select>
+            <button type="button" id="appr-apply" class="btn btn-primary" aria-disabled="true">Apply</button>
+          </div>
+          <p id="appr-warn" class="msg-warn" role="status" hidden></p>
+        </div>
+        <p id="appr-msg" class="msg appr-msg" role="status"></p>
+      </section>
+
+      <section id="act-card" class="card" data-pane="activity" aria-labelledby="act-h" hidden>
+        <h2 id="act-h">What it is doing</h2>
+        <ol id="act-list" class="actlist" aria-label="Recent activity, newest first"></ol>
+        <p id="act-empty" class="muted" hidden>No activity yet.</p>
+      </section>
+
+      </div>
+    </div>
+
+    <button type="button" id="settings-toggle" class="btn settings-toggle" aria-expanded="false" aria-controls="settings">Status and settings</button>
+    <div id="settings" class="settings" data-pane="status" hidden>
+      <section class="sgroup" aria-labelledby="sg-assistant">
+        <h3 id="sg-assistant" class="sgroup-h">Assistant</h3>
+        <div class="grid">
+      <section class="card" aria-labelledby="model-h">
+        <h2 id="model-h">Model</h2>
+        <dl id="model-dl" class="kv"></dl>
+        <p id="gui-line" class="fine" hidden></p>
+      </section>
+      <section class="card" aria-labelledby="models-h" id="models-card" hidden>
+        <h2 id="models-h">Models</h2>
+        <p id="models-problems" class="msg-warn" role="status" hidden></p>
+        <ul id="models-list" class="plist"></ul>
+        <p class="fine">Profiles marked "sends data off this computer" transmit prompts to another company's server and are billed to the owner. Key values are never shown here.</p>
+      </section>
+      <section class="card" aria-labelledby="rw-h" id="rw-card" hidden>
+        <h2 id="rw-h">Remote worker</h2>
+        <dl id="rw-dl" class="kv"></dl>
+      </section>
+      <section class="card" aria-labelledby="auto-h">
+        <h2 id="auto-h">Autonomy</h2>
+        <dl id="auto-dl" class="kv"></dl>
+      </section>
+      <section id="pro-card" class="card" aria-labelledby="pro-h" hidden>
+        <h2 id="pro-h">Proactive &amp; goals</h2>
+        <dl id="pro-dl" class="kv"></dl>
+        <p id="goals-head" class="fine" hidden></p>
+        <ul id="goals-list" class="plist"></ul>
+      </section>
+      <section id="rem-card" class="card span2" aria-labelledby="rem-h" hidden>
+        <h2 id="rem-h">Reminders</h2>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Reminders table">
+          <table id="rem-table">
+            <caption class="sr">Reminders reported by the server (up to 20)</caption>
+            <thead><tr><th scope="col">Status</th><th scope="col">Due</th><th scope="col">Channel</th><th scope="col">Text</th><th scope="col">Note</th></tr></thead>
+            <tbody id="rem-body"></tbody>
+          </table>
+        </div>
+        <p id="rem-empty" class="muted" hidden>No reminders reported.</p>
+      </section>
+        </div>
+      </section>
+      <section class="sgroup" aria-labelledby="sg-channels">
+        <h3 id="sg-channels" class="sgroup-h">Channels</h3>
+        <div class="grid">
+      <section class="card" aria-labelledby="sms-h">
+        <h2 id="sms-h">SMS transport</h2>
+        <div id="sms-banner" class="banner"></div>
+        <dl id="sms-dl" class="kv"></dl>
+      </section>
+      <section class="card" aria-labelledby="usage-h">
+        <h2 id="usage-h">Outgoing SMS usage</h2>
+        <div id="usage-body"></div>
+        <p class="fine">Counts reserved outgoing reply segments only. Incoming messages, number rental and provider fees are not included, so this is not a dollar cap.</p>
+      </section>
+      <section class="card" aria-labelledby="tg-h" id="tg-card" hidden>
+        <h2 id="tg-h">Telegram channel</h2>
+        <dl id="tg-dl" class="kv"></dl>
+        <p class="fine">Free long-polling channel. Only your listed Telegram user id in a private chat is answered.</p>
+      </section>
+        </div>
+      </section>
+      <section class="sgroup" aria-labelledby="sg-accounts">
+        <h3 id="sg-accounts" class="sgroup-h">Accounts</h3>
+        <div class="grid">
+      <section class="card span2" aria-labelledby="gauth-h">
+        <h2 id="gauth-h">Google authorization</h2>
+        <dl id="gauth-dl" class="kv"></dl>
+        <div class="row gauth-actions">
+          <button type="button" id="gauth-btn" class="btn btn-primary" aria-disabled="true">Begin Google authorization</button>
+          <button type="button" id="gdis-btn" class="btn" aria-disabled="true" aria-describedby="gdis-hint">Disconnect Google</button>
+        </div>
+        <p id="gdis-hint" class="fine">Disconnect is available only while Google is reported as connected.</p>
+        <div id="gdis-confirm" class="row gdis-confirm" role="group" aria-label="Confirm Google disconnect" hidden>
+          <label class="chk" for="gdis-revoke"><input type="checkbox" id="gdis-revoke"> Also revoke at Google</label>
+          <button type="button" id="gdis-yes" class="btn btn-danger">Confirm disconnect</button>
+          <button type="button" id="gdis-no" class="btn">Cancel</button>
+        </div>
+        <p id="gdis-msg" class="msg gdis-msg" role="status"></p>
+        <p id="gauth-msg" class="msg" role="alert"></p>
+        <div id="gauth-link" class="gauth-link" role="status" hidden></div>
+        <p class="fine">The button asks the server for a Google consent link; nothing opens automatically. Check the host in the link before you click it. The admin token is never part of the link.</p>
+      </section>
+      <section class="card span2" aria-labelledby="conn-h">
+        <h2 id="conn-h">Connectors</h2>
+        <p class="fine">OAuth connectors show a token as present only until a real API call succeeds; "verified" reflects the most recent call, so an expired token can still read verified until the next call fails. Built-in connectors need no credentials.</p>
+        <ul id="connectors" class="tiles"></ul>
+      </section>
+        </div>
+      </section>
+      <section class="sgroup" aria-labelledby="sg-safety">
+        <h3 id="sg-safety" class="sgroup-h">Safety</h3>
+        <div class="grid">
+      <section class="card" aria-labelledby="sg-h" id="sg-card" hidden>
+        <h2 id="sg-h">Spending guard</h2>
+        <div id="sg-body"></div>
+      </section>
+        </div>
+      </section>
+      <section class="sgroup" aria-labelledby="sg-logs">
+        <h3 id="sg-logs" class="sgroup-h">Logs</h3>
+        <div class="grid">
+      <section class="card span2" aria-labelledby="jobs-h">
+        <h2 id="jobs-h">Recent jobs</h2>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Recent jobs table">
+          <table id="jobs-table">
+            <caption class="sr">Recent SMS jobs, newest first</caption>
+            <thead><tr><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Segments</th><th scope="col">Detail</th></tr></thead>
+            <tbody id="jobs-body"></tbody>
+          </table>
+        </div>
+        <p id="jobs-note" class="fine" hidden></p>
+        <p id="jobs-empty" class="muted" hidden>No jobs recorded.</p>
+      </section>
+          <section class="card span2" aria-labelledby="log-h">
+      <h2 id="log-h">Request log</h2>
+      <ol id="reqlog" class="reqlog" tabindex="0" aria-label="Recent dashboard requests"></ol>
+    </section>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<nav id="tabbar" class="tabbar" aria-label="Sections" hidden>
+  <button type="button" class="tab" data-tab="chat" aria-current="page">Chat</button>
+  <button type="button" class="tab" data-tab="live">Live <span id="tab-count" class="count" hidden></span></button>
+  <button type="button" class="tab" data-tab="activity">Activity</button>
+  <button type="button" class="tab" data-tab="status">Status</button>
+</nav>
+
+<footer class="foot">Data shown is whatever the server reports. Nothing here is simulated.</footer>
+<script src="app.js"></script>
+</body>
+</html>

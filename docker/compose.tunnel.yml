@@ -1,0 +1,17 @@
+# Opt-in: a free HTTPS tunnel so SMS (Twilio) can reach the agent without opening any port on your router.
+# `npm run vm:sms` adds this file (plus compose.webhook.yml) to COMPOSE_FILE for you. The agent reads the tunnel's current
+# address from the metrics port and points your Twilio number at it by itself, including after every restart.
+# The tunnel exposes only the webhook port (3211), and every request must carry a valid Twilio signature.
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --metrics 0.0.0.0:2000 --url http://agent:3211
+    mem_limit: 96m
+    cpus: 0.25
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [model_net]
+  agent:
+    environment:
+      TUNNEL_METRICS_URL: http://tunnel:2000

@@ -1,0 +1,180 @@
+# One command (npm run vm:up) builds and starts a private Linux sandbox for the assistant:
+#   ollama  - runs the local model you chose (nothing leaves your machine)
+#   worker  - the machine the agent acts in: shell, files, Chromium, virtual desktop
+#   agent   - the assistant: dashboard + Telegram + tool loop
+# Only the dashboard is published, and only on this computer's loopback (127.0.0.1:3210).
+# Networks: worker_net (worker + agent) and model_net (ollama + agent). The worker cannot reach ollama.
+# SMS webhooks (Twilio/SMSGate, port 3211) are NOT published by default. To receive them, add
+# docker/compose.webhook.yml to COMPOSE_FILE (it publishes 127.0.0.1:3211; WEBHOOK_PUBLISH can change the bind address).
+# Tokens use ${VAR:-} so down/reset/status/logs work without a .env; the worker and agent refuse to start with an empty token.
+name: abliteragent
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+    environment:
+      OLLAMA_KEEP_ALIVE: ${MODEL_KEEP_ALIVE:-30m}   # unload the model from GPU/RAM after 30 idle minutes so games and apps get the memory back (reloading it can take close to a minute). MODEL_KEEP_ALIVE=-1 keeps it resident
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0       # halves KV-cache memory, lets a bigger context fit in 8 GB
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_CONTEXT_LENGTH: ${CONTEXT_LENGTH:-12288}   # the agent prompt plus tool definitions is about 4k tokens; Ollama's 4k default silently truncates it
+      OLLAMA_MAX_LOADED_MODELS: "2"    # main model + optional vision model
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: ${OLLAMA_MEM_LIMIT:-6g}
+    cpus: ${OLLAMA_CPUS:-4}
+    cpu_shares: 512                  # half weight: your own apps win when the CPU is busy
+    security_opt: ["no-new-privileges:true"]   # cap_drop is left off on purpose: it may break the NVIDIA runtime hook
+    networks: [model_net]            # shared only with the agent; keeps internet access for model pulls
+
+  worker:
+    hostname: worker
+    build: { context: ., dockerfile: docker/worker.Dockerfile }
+    restart: unless-stopped
+    shm_size: 512m
+    environment:
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
+    volumes:
+      - worker-files:/home/worker/worker-files
+      - worker-browser:/home/worker/worker-browser-profile
+      - worker-logs:/home/worker/worker-logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/v1/health',{headers:{authorization:'Bearer '+process.env.WORKER_TOKEN}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: ${WORKER_MEM_LIMIT:-2g}
+    cpus: ${WORKER_CPUS:-1.5}
+    cpu_shares: 256
+    pids_limit: 512
+    extra_hosts: ["host.docker.internal:127.0.0.1"]   # blunt reach to services on the user's own machine
+    networks: [worker_net]           # no published ports: only the agent shares this network
+
+  agent:
+    build: { context: ., dockerfile: docker/agent.Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      ollama: { condition: service_healthy }
+      worker: { condition: service_healthy }
+    # Explicit allowlist instead of env_file: no COMPOSE_* or host-only settings leak in, and it works on older Compose.
+    # Empty values are fine (the app treats them as unset); keys whose app default is non-empty carry that default here.
+    environment:
+      CONTAINER_MODE: "true"
+      NODE_OPTIONS: --max-old-space-size=192
+      HOST: 0.0.0.0
+      SHELL_ENABLED: "false"        # the agent acts in the worker, never inside its own container
+      REMOTE_ALLOW_PUBLIC_URL: "false"
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      MODEL_BASE_URL: http://ollama:11434/v1
+      MODEL_NAME: ${MODEL_NAME:-huihui_ai/qwen3-abliterated:4b-instruct-2507-q4_K_M}
+      MODEL_TOOL_MODE: ${MODEL_TOOL_MODE:-native}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_TIMEOUT_MS: ${MODEL_TIMEOUT_MS:-}
+      MODEL_MAX_TOKENS: ${MODEL_MAX_TOKENS:-}
+      MAIN_MODEL_PROFILE: ${MAIN_MODEL_PROFILE:-}
+      GUI_MODEL: ${GUI_MODEL:-}
+      GUI_BASE_URL: http://ollama:11434
+      GUI_MAX_STEPS: ${GUI_MAX_STEPS:-}
+      GUI_STEP_TIMEOUT_MS: ${GUI_STEP_TIMEOUT_MS:-}
+      REMOTE_WORKER_URL: http://worker:8787
+      REMOTE_WORKER_TOKEN: ${WORKER_TOKEN:-}
+      REMOTE_TIMEOUT_MS: ${REMOTE_TIMEOUT_MS:-}
+      REMOTE_MAX_RESPONSE_BYTES: ${REMOTE_MAX_RESPONSE_BYTES:-}
+      MAX_TOOL_STEPS: ${MAX_TOOL_STEPS:-}
+      MAX_HISTORY_MESSAGES: ${MAX_HISTORY_MESSAGES:-}
+      MAX_HISTORY_CHARS: ${MAX_HISTORY_CHARS:-}
+      MAX_TOOL_RESULT_CHARS: ${MAX_TOOL_RESULT_CHARS:-}
+      MAX_INPUT_CHARS: ${MAX_INPUT_CHARS:-}
+      TOOL_TIMEOUT_MS: ${TOOL_TIMEOUT_MS:-}
+      TIMEZONE: ${TIMEZONE:-UTC}
+      TEST_EMAIL_CONTACT: ${TEST_EMAIL_CONTACT:-}
+      REMINDERS_ENABLED: ${REMINDERS_ENABLED:-}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_OWNER_IDS: ${TELEGRAM_OWNER_IDS:-}
+      SMS_ENABLED: ${SMS_ENABLED:-}
+      OWNER_PHONES: ${OWNER_PHONES:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+      SMS_DAILY_SEGMENT_LIMIT: ${SMS_DAILY_SEGMENT_LIMIT:-}
+      SMS_MAX_REPLY_CHARS: ${SMS_MAX_REPLY_CHARS:-}
+      SMS_MAX_INBOUND_CHARS: ${SMS_MAX_INBOUND_CHARS:-}
+      TELNYX_ENABLED: ${TELNYX_ENABLED:-}
+      TELNYX_API_KEY: ${TELNYX_API_KEY:-}
+      TELNYX_PUBLIC_KEY: ${TELNYX_PUBLIC_KEY:-}
+      TELNYX_PHONE_NUMBER: ${TELNYX_PHONE_NUMBER:-}
+      TELNYX_MESSAGING_PROFILE_ID: ${TELNYX_MESSAGING_PROFILE_ID:-}
+      SMSGATE_ENABLED: ${SMSGATE_ENABLED:-}
+      SMSGATE_URL: ${SMSGATE_URL:-}
+      IMESSAGE_ENABLED: ${IMESSAGE_ENABLED:-}
+      IMESSAGE_URL: ${IMESSAGE_URL:-}
+      IMESSAGE_PASSWORD: ${IMESSAGE_PASSWORD:-}
+      IMESSAGE_OWNERS: ${IMESSAGE_OWNERS:-}
+      SMSGATE_USER: ${SMSGATE_USER:-}
+      SMSGATE_PASSWORD: ${SMSGATE_PASSWORD:-}
+      SMSGATE_TOKEN: ${SMSGATE_TOKEN:-}
+      SMSGATE_WEBHOOK_SECRET: ${SMSGATE_WEBHOOK_SECRET:-}
+      SMSGATE_SEND_PATH: ${SMSGATE_SEND_PATH:-/message}
+      GMAIL_ACCESS_TOKEN: ${GMAIL_ACCESS_TOKEN:-}
+      CALENDAR_ACCESS_TOKEN: ${CALENDAR_ACCESS_TOKEN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # assistant features: mail/calendar, proactive messages, approvals, vault, live view, voice
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD:-}
+      MAIL_IMAP_HOST: ${MAIL_IMAP_HOST:-imap.gmail.com}
+      MAIL_IMAP_PORT: ${MAIL_IMAP_PORT:-993}
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-smtp.gmail.com}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-465}
+      CALENDAR_ICS_URLS: ${CALENDAR_ICS_URLS:-}
+      CALENDAR_ICS_ALLOW: ${CALENDAR_ICS_ALLOW:-}
+      PROACTIVE_MODE: ${PROACTIVE_MODE:-balanced}
+      QUIET_HOURS: ${QUIET_HOURS:-23:00-07:00}
+      BRIEFING_TIME: ${BRIEFING_TIME:-07:30}
+      APPROVAL_MODE: ${APPROVAL_MODE:-minimal}
+      APPROVAL_TIMEOUT_MS: ${APPROVAL_TIMEOUT_MS:-600000}
+      LIVE_VIEW: ${LIVE_VIEW:-true}
+      ENABLE_TEST_ROUTES: ${ENABLE_TEST_ROUTES:-}
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      ASR_URL: ${ASR_URL:-}
+      VOICE_REPLIES: ${VOICE_REPLIES:-false}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      NOTION_TOKEN: ${NOTION_TOKEN:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      ORDERS_PER_ORDER_LIMIT_USD: ${ORDERS_PER_ORDER_LIMIT_USD:-}
+      ORDERS_DAILY_LIMIT_USD: ${ORDERS_DAILY_LIMIT_USD:-}
+      ORDERS_ALLOWED_MERCHANTS: ${ORDERS_ALLOWED_MERCHANTS:-}
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3210}:3210"
+    volumes:
+      - agent-data:/app/data
+      - agent-workspace:/app/workspace
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 512
+    mem_limit: ${AGENT_MEM_LIMIT:-384m}
+    cpus: 1
+    cpu_shares: 512
+    networks: [worker_net, model_net]
+
+networks:
+  worker_net: {}
+  model_net: {}
+
+volumes:
+  ollama: {}
+  worker-files: {}
+  worker-browser: {}
+  worker-logs: {}
+  agent-data: {}
+  agent-workspace: {}

@@ -1,0 +1,8 @@
+# Opt-in: publish the SMS webhook listener (Twilio / SMSGate) on this computer's loopback.
+# Enable by appending this file to COMPOSE_FILE in .env (use the same path separator as the existing value), e.g.
+#   COMPOSE_FILE=docker-compose.yml:docker/compose.webhook.yml        (":" on Linux/macOS, ";" on Windows)
+# Set WEBHOOK_PUBLISH only to change the bind address (default 127.0.0.1); you tunnel to it yourself.
+services:
+  agent:
+    ports:
+      - "${WEBHOOK_PUBLISH:-127.0.0.1}:3211:3211"

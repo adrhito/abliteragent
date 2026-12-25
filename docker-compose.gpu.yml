@@ -1,0 +1,8 @@
+# Added automatically by the launcher when Docker has an NVIDIA runtime.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - { driver: nvidia, count: all, capabilities: [gpu] }

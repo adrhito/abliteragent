@@ -1,0 +1,38 @@
+{
+  "name": "abliteragent",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "test": "node --test test/*.test.js",
+    "setup": "node scripts/setup.js",
+    "go": "node scripts/vm.js setup",
+    "vm:check": "node scripts/vm.js check",
+    "vm:telegram": "node scripts/vm.js telegram",
+    "doctor": "node --env-file-if-exists=.env scripts/doctor.js",
+    "smoke:model": "node --env-file-if-exists=.env scripts/smoke-model.js",
+    "vm:up": "node scripts/vm.js up",
+    "vm:down": "node scripts/vm.js down",
+    "vm:status": "node scripts/vm.js status",
+    "vm:logs": "node scripts/vm.js logs",
+    "vm:token": "node scripts/vm.js token",
+    "vm:models": "node scripts/vm.js models",
+    "vm:model": "node scripts/vm.js model",
+    "vm:shell": "node scripts/vm.js shell",
+    "vm:reset": "node scripts/vm.js reset",
+    "vm:secret": "node scripts/vm.js secret",
+    "vm:sms": "node scripts/vm.js sms",
+    "vm:lite": "node scripts/vm.js lite",
+    "window": "node scripts/vm.js window",
+    "vm:add": "node scripts/vm.js add"
+  },
+  "dependencies": {
+    "twilio": "^5.10.0"
+  }
+}

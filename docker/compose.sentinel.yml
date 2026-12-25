@@ -1,0 +1,46 @@
+# Opt-in egress filtering for the sandbox worker (see docs/SENTINEL.md).
+# Enable:  COMPOSE_FILE=docker-compose.yml:docker/compose.sentinel.yml   (add other overrides with ':' too)
+#
+# worker_net becomes `internal: true`: nothing on it can reach the internet or the host. The worker's only way
+# out is the `sentinel` proxy, which sits on worker_net and on a separate egress_net that does have a route out.
+# The agent stays on worker_net (it reaches worker:8787) and on model_net (ollama, Telegram, etc.), unchanged.
+# Sentinel mode comes from SENTINEL_MODE (log | allowlist | blocklist, default log).
+services:
+  sentinel:
+    build: { context: ./docker/sentinel, dockerfile: Dockerfile }
+    restart: unless-stopped
+    environment:
+      SENTINEL_MODE: ${SENTINEL_MODE:-log}
+      SENTINEL_ALLOW: ${SENTINEL_ALLOW:-}
+      SENTINEL_BLOCK: ${SENTINEL_BLOCK:-}
+      SENTINEL_ALLOW_PRIVATE: ${SENTINEL_ALLOW_PRIVATE:-}
+      SENTINEL_ALLOW_PORTS: ${SENTINEL_ALLOW_PORTS:-}   # log mode allows only 80/443 unless set (comma list or *)
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 256
+    mem_limit: 256m
+    networks: [worker_net, egress_net]   # no published ports
+
+  worker:
+    depends_on:
+      sentinel: { condition: service_healthy }
+    environment:
+      HTTP_PROXY: http://sentinel:3128
+      HTTPS_PROXY: http://sentinel:3128
+      http_proxy: http://sentinel:3128
+      https_proxy: http://sentinel:3128
+      WORKER_BROWSER_PROXY: http://sentinel:3128
+      NO_PROXY: localhost,127.0.0.1,::1,worker,agent,sentinel
+      no_proxy: localhost,127.0.0.1,::1,worker,agent,sentinel
+    # still only on worker_net (inherited from the base file), which is now internal
+
+  agent:
+    environment:
+      NO_PROXY: localhost,127.0.0.1,::1,worker,ollama,sentinel,asr
+      no_proxy: localhost,127.0.0.1,::1,worker,ollama,sentinel,asr
+
+networks:
+  worker_net:
+    internal: true
+  egress_net: {}

@@ -1,0 +1,10 @@
+{
+  "name": "remote-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone worker that runs inside an isolated VM; no dependencies.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=24" }
+}

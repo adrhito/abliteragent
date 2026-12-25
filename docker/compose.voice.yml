@@ -1,0 +1,36 @@
+# Opt-in voice notes: a local Whisper speech-to-text server (CPU, nothing leaves your machine).
+# Enable:  COMPOSE_FILE=docker-compose.yml:docker/compose.voice.yml   (add other overrides with ':' too)
+# The agent sends Telegram voice notes to http://asr:9000 and gets text back. See docs/VOICE.md.
+# Runs as uid 10001 with a read-only root filesystem and no capabilities; only /cache and /tmp are writable.
+# `asr_net` is shared only with the agent. The first start downloads the model into the asr-cache volume.
+services:
+  asr:
+    image: onerahmet/openai-whisper-asr-webservice:v2.0.1   # pinned tag; bump deliberately (see docs/VOICE.md)
+    restart: unless-stopped
+    environment:
+      ASR_MODEL: base
+      ASR_ENGINE: faster_whisper
+      # Non-root + read-only root: every cache the model download needs is pointed at the writable volume.
+      HOME: /cache
+      XDG_CACHE_HOME: /cache
+      HF_HOME: /cache/huggingface
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    volumes:
+      - asr-cache:/cache
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 256
+    networks: [asr_net]
+
+  agent:
+    environment:
+      ASR_URL: http://asr:9000
+    networks: [asr_net]
+
+networks:
+  asr_net: {}
+
+volumes:
+  asr-cache: {}
