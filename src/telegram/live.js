@@ -1,6 +1,6 @@
 // /live: one screenshot message in the chat that keeps replacing itself, then ends on its own.
 // Nothing is exposed to the internet; the bot just edits its own message.
-const RUNNING = 'Live view of the sandbox. Send /live stop to end it.';
+const RUNNING = 'Live view of the sandbox (black means nothing is open). Send /live stop to end it.';
 const ENDED = 'Live view ended. Send /live to start it again.';
 const MAX_FAILURES = 3;
 
