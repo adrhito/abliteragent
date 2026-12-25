@@ -4,7 +4,9 @@ A personal AI agent you text, running **any local model you choose**, including 
 
 [![Texting the agent from Telegram](docs/media/demo-telegram.gif)](docs/media/demo-telegram.mp4)
 
-[Watch the setup (35 seconds)](docs/media/setup.mp4)
+**Setup, start to finish** (waits cut):
+
+![The setup wizard, from git clone to pairing your phone](docs/media/setup.gif)
 
 ## Let your AI agent set it up
 
