@@ -994,7 +994,7 @@
           renderActivity();
         } catch (e) { if (e.status === 404) { $('act-card').hidden = true; $('act-card').dataset.absent = '1'; } else if (e.status === 401 || e.status === 403) throw e; }
       }
-      if (!pageAbsent && liveVisible()) {
+      if (!pageAbsent && !livePaused && liveVisible()) {
         try {
           const r = await quiet('GET', '/api/live/page');
           const idle = !r || r.idle || !r.text;
