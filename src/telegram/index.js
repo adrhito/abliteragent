@@ -313,6 +313,17 @@ export function createTelegram({ config, store, agent, fetchImpl = fetch, sleep 
   const sendPhotoToOwner = args => sendMedia('sendPhoto', 'photo', 'image.png', PHOTO_MAX, args ?? {});
   const sendDocumentToOwner = args => sendMedia('sendDocument', 'document', 'file', DOCUMENT_MAX, args ?? {});
 
+  // A photo the bot can replace later (used by /live). Returns the message id, or null.
+  async function photoRequest(method, fields, field, data) {
+    const buf = toBuffer(data);
+    if (!ready() || !owners.length || !buf?.length || buf.length > PHOTO_MAX) return null;
+    const multipart = buildMultipart({ fields: { chat_id: String(owners[0]), ...fields }, file: { field, filename: 'screen.png', data: buf } });
+    return deliver(method, () => [{}, { multipart, timeoutMs: UPLOAD_TIMEOUT_MS }]);
+  }
+  const sendReplaceablePhoto = async ({ data, caption = '' }) => (await photoRequest('sendPhoto', { caption }, 'photo', data))?.result?.message_id ?? null;
+  const replacePhoto = async (messageId, { data, caption = '' }) => Boolean(await photoRequest('editMessageMedia',
+    { message_id: String(messageId), media: JSON.stringify({ type: 'photo', media: 'attach://frame', caption }) }, 'frame', data));
+
   async function withTyping(chatId, work) {
     const ping = () => call('sendChatAction', { chat_id: chatId, action: 'typing' }, { timeoutMs: 5000 }).catch(() => {});
     ping();
@@ -481,6 +492,7 @@ export function createTelegram({ config, store, agent, fetchImpl = fetch, sleep 
     ['model', 'list models with their speed; /model 2 switches, /model pull <name> downloads, /model speed times it'],
     ['status', 'what the assistant is doing'],
     ['screen', 'screenshot of its sandbox desktop'],
+    ['live', 'a screenshot that keeps refreshing for 3 minutes; /live stop ends it'],
     ['accounts', 'list the logins you saved'],
     ['addaccount', 'save a login: /addaccount netflix'],
     ['removeaccount', 'delete a saved login: /removeaccount netflix'],
@@ -829,7 +841,7 @@ export function createTelegram({ config, store, agent, fetchImpl = fetch, sleep 
   }
 
   return {
-    start, stop, status, handleUpdate, runInOwnerChat, sendToOwner, sendPhotoToOwner, sendDocumentToOwner, askOwnerApproval,
+    start, stop, status, handleUpdate, runInOwnerChat, sendToOwner, sendPhotoToOwner, sendDocumentToOwner, sendReplaceablePhoto, replacePhoto, askOwnerApproval,
     setApprovalHandler, setMediaHandler, setInterceptor, setButtonHandler, registerCommand, isPaused: () => paused,
   };
 }

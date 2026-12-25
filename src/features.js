@@ -4,6 +4,7 @@ import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createApprovals } from './approvals.js';
 import { createGoals } from './goals.js';
+import { createLiveFeed } from './telegram/live.js';
 import { createLiveView } from './liveview.js';
 import { createNotifier } from './notify.js';
 import { createProactive } from './proactive.js';
@@ -71,7 +72,7 @@ export async function createFeatures({ config, store, fetchImpl = fetch, googleA
     tgToolsMod?.createTelegramTools ? ({ remote }) => tgToolsMod.createTelegramTools({ telegram: new Proxy({}, { get: (_t, key) => (...args) => refs.telegram?.[key]?.(...args) }), remote }).connector() : null,
   ].filter(Boolean);
 
-  let goals = null, proactive = null, liveview = null, notifier = null;
+  let goals = null, proactive = null, liveview = null, liveFeed = null, notifier = null;
 
   // The Google OAuth client the owner pasted in chat lives in the vault; load it into the auth service at startup.
   async function loadGoogleClient() {
@@ -330,6 +331,12 @@ export async function createFeatures({ config, store, fetchImpl = fetch, googleA
       try { await approvals.setMode(wanted); return `Approval mode is now "${wanted}".`; } catch { return 'Use /mode minimal, /mode none, /mode sensitive or /mode all.'; }
     });
     telegram?.registerCommand?.('reset', async () => { for (const id of (config.telegramOwnerIds ?? [])) await store.clearMessages?.(`telegram:${id}`); return 'Okay, I cleared our chat history. Fresh start.'; });
+    if (telegram?.replacePhoto) liveFeed = createLiveFeed({ screen: async () => (liveview ? liveview.screen() : null), send: telegram.sendReplaceablePhoto, edit: telegram.replacePhoto });
+    telegram?.registerCommand?.('live', async args => {
+      if (!liveview || !liveFeed) return 'Live view is not available.';
+      if (/^(stop|off|end)$/i.test(String(args || '').trim())) return (await liveFeed.stop()) ? '' : 'The live view is not running.';
+      return liveFeed.start();
+    });
     telegram?.registerCommand?.('screen', async () => {
       if (!liveview || !telegram.sendPhotoToOwner) return 'Live view is not available.';
       const shot = await liveview.screen();
@@ -427,7 +434,7 @@ export async function createFeatures({ config, store, fetchImpl = fetch, googleA
       return reply;
     },
     start() { goals?.start?.(); proactive?.start?.(); },
-    stop() { goals?.stop?.(); proactive?.stop?.(); try { live.mail?.close?.(); } catch { /* ignore */ } },
+    stop() { liveFeed?.stop(); goals?.stop?.(); proactive?.stop?.(); try { live.mail?.close?.(); } catch { /* ignore */ } },
     status: () => ({ problems: [...problems], mail: live.mail?.status?.() ?? null, calendar: live.calendar?.status?.() ?? null, vault: secrets ? { configured: secrets.configured !== false } : null, approvals: approvals.status(), proactive: proactive?.status?.() ?? null, goals: goals?.status?.() ?? null, voice: { configured: voice.configured } }),
   };
 }
